@@ -10,6 +10,7 @@ Current version: **0.2.0** (2026-10-26). Verified on RouterOS **7.23.1** and
 
 | Page | What it answers |
 |---|---|
+| [How it works — full flowchart](Flow) | seven Mermaid diagrams: components, install order, query path, monitor algorithm, states, failover in time, diagnosis |
 | [Getting started](Getting-Started) | what to upload, in which order, and what will break if you skip a step |
 | [Configuration](Configuration) | every tunable: endpoints, probes, filtering, bootstrap, CAPsMAN |
 | [Health monitor](Health-Monitor) | states, failover, rollback, how to test it in five minutes |
