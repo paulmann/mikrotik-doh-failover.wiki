@@ -1,0 +1,72 @@
+# Upgrading from 0.1.0
+
+## What changed
+
+| Area | 0.1.0 | 0.2.0 |
+|---|---|---|
+| Default upstream | Family (`family.cloudflare-dns.com`) | **Standard** (`cloudflare-dns.com`) |
+| Failover target | plain Family DNS | a second **DoH** endpoint (Google) |
+| Health check | any valid IP counts as healthy | content: empty, `0.0.0.0` and the stub pair are unusable |
+| Check side effect | flipped `use-doh-server` (whole LAN off DoH during a check) | `/tool fetch` probe, `/ip dns` untouched |
+| Failed failover | left on the plain path | verified, then rolled back to the primary |
+| Clock | unchecked | checked first, reported explicitly |
+| Scheduler policy | default full set | `read,write,policy,test` |
+| Bootstrap records | primary host only | primary **and** fallback host |
+
+## Steps
+
+```rsc
+# 1. Re-import the changed scripts
+/import file-name=01-configure-doh.rsc
+/import file-name=05-dns-health-monitor.rsc
+
+# 2. Clear the old state so the new monitor logs its transitions
+:global DNSMonitorState; :set DNSMonitorState ""
+:global DNSFailoverAttempts; :set DNSFailoverAttempts 0
+:global DNSCurrentMode; :set DNSCurrentMode ""     # unused since 0.2.0
+
+# 3. Confirm
+/ip dns print
+/ip dns static print where comment~"DoH bootstrap"
+/system script run DNS_HealthMonitor_Failover
+/log print where message~"DNS monitor"
+```
+
+## If you want to keep Family
+
+`01` defaults to the standard resolver. To stay on Family:
+
+```rsc
+/ip dns set servers=1.1.1.3,1.0.0.3
+/ip dns set use-doh-server="https://family.cloudflare-dns.com/dns-query" verify-doh-cert=yes
+/ip dns static add name=family.cloudflare-dns.com address=1.1.1.3 ttl=1d comment="DoH bootstrap"
+/ip dns static add name=family.cloudflare-dns.com address=1.0.0.3 ttl=1d comment="DoH bootstrap"
+```
+
+and set `filtering=true` in `05-dns-health-monitor.rsc` so the log wording
+matches the configuration (it changes wording only — the stub-pair detection is
+the same for both).
+
+`examples/cloudflare-family.rsc` does all of this in one file.
+
+## What to expect in the log
+
+Every device that answers with the stub pair will log **one** line per state
+change:
+
+```
+DNS monitor: answers are the stub pair — example.com=8.47.69.0 (stub pair); …
+```
+
+That is not an error in the monitor: at the time of writing, all six field
+devices answered exactly like that. See
+[Troubleshooting](Troubleshooting#sites-do-not-open-while-the-resolver-looks-healthy)
+for what to do if CDNs actually fail.
+
+## Rollback to 0.1.0
+
+```rsc
+/system scheduler remove [find name="Scheduler_DNS_Health_Check"]
+/system script remove [find name="DNS_HealthMonitor_Failover"]
+# then re-import the 0.1.0 files from the v0.1.0 tag
+```

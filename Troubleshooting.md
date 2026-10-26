@@ -1,0 +1,103 @@
+# Troubleshooting
+
+| Problem | Symptom | Fix |
+|---|---|---|
+| No trusted CA | `DoH server connection error: SSL: no trusted CA certificate found (6)` | import the CA, set `trusted=yes` |
+| Wrong CA | error persists | Cloudflare = `SSL.com TLS ECC Root CA 2022` |
+| Clock off | cert validation fails, monitor says "DoH down" | enable NTP (IP-based servers) |
+| `device-mode=home` | `not allowed by device-mode` on fetch/scheduler | run the monitor by hand; monitor cannot probe there |
+| DoH down | resolution stops, `servers` do not help | monitor switches to the fallback DoH |
+| **Sites do not open, DNS "fine"** | CDNs time out, resolver healthy | stub pair — see below |
+| Failover never triggers | log `both endpoints unreachable` | probe needs DNS: add bootstrap records |
+
+## Sites do not open while the resolver looks healthy
+
+**Symptom.** `cdn.tailwindcss.com`, `cdnjs.cloudflare.com`, `unpkg.com` time out.
+The router is fine: DoH answers, `Status:0`, a valid A record.
+
+**What is returned.** The pair **`8.6.112.0` / `8.47.69.0`**. Measured
+2026-10-26 from three vantage points:
+
+| Query | Answer |
+|---|---|
+| DoH, standard endpoint, Russian ISP | `104.26.x` at first, the pair ~30 minutes later |
+| DoH, Family endpoint, same vantage | the pair |
+| plain DNS to 1.1.1.1 and 8.8.8.8 | the pair (Google answered `8.6.112.5`) |
+| the same questions from Germany | `104.26.x`, `172.66.x` |
+| `curl --resolve example.com:443:8.6.112.0` from a gateway WAN | `200`, valid certificate |
+| the same from another ISP's branch | **timeout** |
+
+The pair is served by Cloudflare and is a real answer — not a block, not a
+filter artefact. It is simply **unreachable from some networks**. Where the path
+is missing, every name resolving to it stops working, whatever endpoint you use.
+
+**Confirm from a client** (the router cannot tell — `/tool fetch` cannot
+distinguish a dead path from an HTTP refusal):
+
+```bash
+curl -sS -o /dev/null --max-time 10 \
+  --resolve cdn.tailwindcss.com:443:8.6.112.0 \
+  -w '%{http_code} %{time_total}s\n' https://cdn.tailwindcss.com/
+# 302 in ~0.2 s -> reachable here, the pair is harmless
+# timeout      -> unreachable: this is your outage
+```
+
+**What fixes it:** route the pair through a working tunnel; or pin reachable
+addresses with `/ip dns static` for the names you need; or change the vantage
+point. Switching resolvers does not help, and
+`/ip dns static type=FWD forward-to=1.1.1.1` does not either (the router forwards
+over plain DNS and gets the same pair).
+
+## The failover never triggers
+
+The probe asks the endpoint **by hostname**. If the resolver is dead, that
+hostname cannot be resolved, the probe fails and the monitor concludes "both
+endpoints unreachable — keeping the current configuration". Pin bootstrap records
+for both endpoint hosts:
+
+```rsc
+/ip dns static print where comment~"DoH bootstrap"
+```
+
+## Not every endpoint speaks the JSON API
+
+| Endpoint | Probe URL |
+|---|---|
+| Cloudflare (all three) | `https://cloudflare-dns.com/dns-query?name=example.com&type=A` |
+| Google | `https://dns.google/resolve?name=example.com&type=A` |
+| Quad9 | unsupported: `DoH unable to decode BASE64-URL` |
+
+Quad9 is fine as an upstream but cannot be probed this way — a Quad9 fallback
+would always look unreachable.
+
+## force-DNS does not cover clients that use the router
+
+`dstnat redirect` catches clients that send DNS to *other* addresses. A client
+whose DNS points at the router is answered locally and never enters `dstnat`, so
+per-client resolver policies built on dst-nat do nothing for it. Check the client:
+`ipconfig /all` → `DNS Servers`.
+
+## Static DNS overrides everything
+
+`/ip dns static` wins over the DoH answer — useful for split-horizon names and for
+pinning a reachable address; dangerous when a leftover entry keeps a dead address.
+
+```rsc
+/ip dns static print
+/ip dns cache print where name~"tailwindcss"
+```
+
+## A 400/405 from the probe is not "DoH down"
+
+POSTing to `/dns-query` without a valid body returns `400`, GET returns `405`.
+Both mean the TLS handshake and certificate validation succeeded — the endpoint
+is alive, only the request form was wrong.
+
+## `:resolve` details worth knowing
+
+```rsc
+:put [:resolve example.com]                  # through the live resolver (DoH when set)
+:put [:resolve example.com server=1.1.1.1]   # direct plain query, bypasses DoH
+```
+
+`:resolve ... timeout=` is **not** supported (`bad parameter timeout`).
