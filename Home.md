@@ -17,6 +17,7 @@ Current version: **0.2.0** (2026-10-26). Verified on RouterOS **7.23.1** and
 | [Troubleshooting](Troubleshooting) | the failures seen in the field, including "sites do not open but DNS is fine" |
 | [Verification](Verification) | commands with expected output, and the measured results |
 | [Upgrading from 0.1.0](Upgrading) | what changed and what to re-import |
+| [Monitoring the fleet in Zabbix](Monitoring) | DoH and VPN state from every router, triggers, service tree |
 
 Repository: <https://github.com/paulmann/mikrotik-doh-failover> ·
 Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.2.0>
