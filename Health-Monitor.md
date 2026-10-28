@@ -64,6 +64,23 @@ behaviour. This is **managed failover**, not transparent failover.
 4. At most `maxAttempts` (3) attempts per outage; the router is never left parked
    on a dead endpoint.
 
+## Hardening in 0.3.1
+
+- **Endpoint-driven failover.** The content check resolves canaries through the
+  live resolver, which serves from cache. A primary that dies while the cache
+  still holds answers looked "healthy" and the failover was delayed by the cache
+  TTL. Now a failover is triggered when the endpoint probe (`probeA`) is
+  unreachable **or** no usable answers come back, so the switch happens before the
+  cache expires.
+- **Concurrency guard.** If a run is still active when the scheduler fires again,
+  the new run logs `DNS monitor: skipped — a previous run is still active` and does
+  nothing. The flag is cleared in an `on-error` handler, so a crashed run cannot
+  leave the monitor locked.
+- **Recovery is gated on the primary.** The monitor returns to the primary only
+  when `probeA == "ok"`; otherwise it stays on the fallback (no A↔B flapping).
+- **Clock range.** The monitor refuses to act on a date outside `2025..2035`
+  (past **and** future break `verify-doh-cert`).
+
 ## Test it in five minutes
 
 ```rsc
@@ -74,6 +91,7 @@ behaviour. This is **managed failover**, not transparent failover.
 :global DNSFailCount; :set DNSFailCount 0
 :global DNSRecoverCount; :set DNSRecoverCount 0
 :global DNSFailoverAttempts; :set DNSFailoverAttempts 0
+:global DNSMonitorRunning; :set DNSMonitorRunning false
 /system script run DNS_HealthMonitor_Failover    # run once -> SUSPECT (1/2)
 /system script run DNS_HealthMonitor_Failover    # run again -> FALLBACK
 /ip dns print                      # expect: use-doh-server = your fallback
@@ -115,6 +133,7 @@ MONITOR_DISABLED_BY_DEVICE_MODE: device-mode=home — /tool fetch and the schedu
 :global DNSFailCount; :set DNSFailCount 0
 :global DNSRecoverCount; :set DNSRecoverCount 0
 :global DNSFailoverAttempts; :set DNSFailoverAttempts 0
+:global DNSMonitorRunning; :set DNSMonitorRunning false
 ```
 
 The old `DNSCurrentMode` global from 0.1.0 is unused and can be unset.

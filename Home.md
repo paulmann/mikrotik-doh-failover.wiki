@@ -55,6 +55,17 @@ Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.2.0>
 6. **"Managed failover" wording** — the fallback is a different operator, so
    answers, filtering and geo may change on a switch.
 
+## What 0.3.1 changed
+
+1. **Endpoint-driven failover** — a failover now triggers on endpoint health as
+   well as on the content check, so a primary that dies while the cache still has
+   answers is detected before the cache TTL expires.
+2. **Concurrency guard** — an overlapping scheduler run is skipped, and the flag
+   is cleared in `on-error` (a crashed run cannot lock the monitor).
+3. **Recovery gated on the primary** — the monitor returns to the primary only
+   when `probeA == "ok"`, so it cannot flap A↔B.
+4. **Clock range** — dates outside `2025..2035` are rejected (past and future).
+
 ## The finding behind the release
 
 A branch site stopped opening CDN pages. The router was healthy: DoH answered

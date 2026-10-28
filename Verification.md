@@ -42,6 +42,7 @@ Reset the state globals before a test so the transition is logged again:
 :global DNSFailCount; :set DNSFailCount 0
 :global DNSRecoverCount; :set DNSRecoverCount 0
 :global DNSFailoverAttempts; :set DNSFailoverAttempts 0
+:global DNSMonitorRunning; :set DNSMonitorRunning false
 ```
 
 | # | Scenario | Setup | Expected |
@@ -57,6 +58,7 @@ Reset the state globals before a test so the transition is logged again:
 | 9 | wrong clock | set the year back, run | log `CLOCK_INVALID …`, nothing else |
 | 10 | device-mode home | run on a `home` device | log `MONITOR_DISABLED_BY_DEVICE_MODE …`, state `manual-only` |
 | 11 | CAPsMAN clients | rejoin a client | client uses the router and resolves |
+| 12 | concurrency guard | `:global DNSMonitorRunning; :set DNSMonitorRunning true`, run the monitor | log `DNS monitor: skipped — a previous run is still active`, state unchanged |
 
 Restore afterwards:
 
