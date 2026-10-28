@@ -10,7 +10,7 @@ Seven diagrams, in the order that makes them easiest to read:
 6. [Failover in time — who does what](#6-failover-in-time)
 7. [Diagnosing "the site does not open"](#7-diagnosing-the-site-does-not-open)
 
-Everything below reflects `routeros/05-dns-health-monitor.rsc` in v0.3.0, verified
+Everything below reflects `routeros/05-dns-health-monitor.rsc` in v0.3.1, verified
 on RouterOS 7.23.1.
 
 ---
