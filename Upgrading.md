@@ -1,5 +1,15 @@
 # Upgrading
 
+## From 0.3.1 to 0.4.0
+
+| Area | 0.3.1 | 0.4.0 |
+|---|---|---|
+| Probe | `/tool fetch` to a temp file, then `/file remove` | `/tool fetch ... as-value output=user` (in memory, no `/file`) |
+| JSON check | `"Status":0` only | `"Status":0` or `"Status": 0` |
+| Fallback | one secondary DoH | primary → secondary → tertiary (`dohUrlC`) → plain DNS (`plainFallback`) |
+| States | healthy … manual-only | + `plain` |
+| Defaults | — | `dohUrlC=""`, `plainFallback=false` (behaviour unchanged until set) |
+
 ## From 0.2.0 to 0.3.0
 
 | Area | 0.2.0 | 0.3.0 |

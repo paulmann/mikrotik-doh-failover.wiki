@@ -26,9 +26,10 @@ Commands with the expected output, then the measured results.
                              # 8.6.112.0 / 8.47.69.0 = stub pair (Troubleshooting)
 :put [:resolve pornhub.com]  # filtering: 0.0.0.0; standard: a real IP
 
-/tool fetch url="https://cloudflare-dns.com/dns-query?name=example.com&type=A" \
-    http-header-field="accept: application/dns-json" dst-path="doh.json" mode=https
-#   expect: code 200 and "Status":0 inside doh.json
+:local r [/tool fetch url="https://cloudflare-dns.com/dns-query?name=example.com&type=A" \
+    http-header-field="accept: application/dns-json" mode=https as-value output=user]
+:put ($r->"status")                            # finished
+:put ([:find ($r->"data") "\"Status\":0"])     # >= 0, no temp file
 
 /log print where message~"DNS monitor"
 ```

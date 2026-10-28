@@ -81,6 +81,16 @@ behaviour. This is **managed failover**, not transparent failover.
 - **Clock range.** The monitor refuses to act on a date outside `2025..2035`
   (past **and** future break `verify-doh-cert`).
 
+## Hardening in 0.4.0
+
+- **In-memory probe.** `/tool fetch ... as-value output=user` returns the JSON body
+  in memory, so there are no temporary files in `/file` and no cleanup races. The
+  JSON check accepts `"Status":0` and `"Status": 0`.
+- **Ordered chain.** primary → secondary → tertiary (`dohUrlC`, optional; empty
+  disables it) → plain DNS (`plainFallback`, optional, **off by default**). The
+  plain step logs `PRIVACY DEGRADED`.
+- **`plain` state.** On plain DNS; recovery to the primary when it answers again.
+
 ## Test it in five minutes
 
 ```rsc

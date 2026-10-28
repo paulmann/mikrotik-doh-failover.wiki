@@ -3,7 +3,7 @@
 One **verified** DoH upstream for RouterOS, a second DoH endpoint as failover,
 and a health check that judges answers by content — not by "did an IP come back".
 
-Current: **v0.3.1** (2026-10-28); previous tag **v0.2.0**.
+Current: **v0.4.0** (2026-10-28); previous tag **v0.3.1**.
 Verified on RouterOS **7.23.1** and **7.24.5** — those are the only two versions
 recorded in the repository's verification notes. This wiki is a second copy of
 `README.md` and `docs/`: when they disagree, the repository wins.
@@ -65,6 +65,17 @@ Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.2.0>
 3. **Recovery gated on the primary** — the monitor returns to the primary only
    when `probeA == "ok"`, so it cannot flap A↔B.
 4. **Clock range** — dates outside `2025..2035` are rejected (past and future).
+
+## What 0.4.0 changed
+
+1. **In-memory probe** — the endpoint probe uses `/tool fetch ... as-value
+   output=user`, so it writes no temporary files to `/file` and cannot leave stale
+   ones behind. The JSON check accepts both `"Status":0` and `"Status": 0`.
+2. **Ordered chain** — primary → secondary → tertiary (`dohUrlC`, optional) →
+   plain DNS (`plainFallback`, optional, **off by default**, logged `PRIVACY
+   DEGRADED`).
+3. **New `plain` state** — on the plain-DNS last resort; recovers back to the
+   primary once it answers.
 
 ## The finding behind the release
 

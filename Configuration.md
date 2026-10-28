@@ -41,6 +41,20 @@ detection are the same either way, because the pair was observed from filtering
 *and* standard endpoints. If you change the endpoint, the behaviour follows the
 URL, the `servers` list and the CA — not this flag.
 
+## The failover chain (0.4.0)
+
+```rsc
+:local dohUrlC      ""       # optional tertiary DoH endpoint; empty disables it
+:local probeUrlC    ""       # must speak DNS-JSON (Cloudflare/Google, not Quad9)
+:local plainFallback false   # last resort plain DNS (off by default)
+:local plainServers  "1.1.1.1,1.0.0.1,8.8.8.8,8.8.4.4"
+```
+
+The chain is primary → secondary → tertiary → plain. `plainFallback` is **off by
+default**; enabling it is a deliberate privacy downgrade and the switch is logged
+as `PRIVACY DEGRADED`. The probe itself uses `/tool fetch ... as-value
+output=user`, so it writes no temporary files to `/file`.
+
 ## Bootstrap records
 
 The monitor probes endpoints **by hostname**, so the hostnames must resolve even
