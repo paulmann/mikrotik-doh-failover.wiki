@@ -5,7 +5,9 @@ other half: seeing the state of the whole fleet — DoH and VPN — in one place
 triggers that fire before users call.
 
 Everything below is shipped in the repository under [`zabbix/`](https://github.com/paulmann/mikrotik-doh-failover/tree/main/zabbix)
-and was verified on Zabbix 8.0.0 against six MikroTik devices (RouterOS 7.23.1–7.25).
+— note that `zabbix/` was committed **after** the `v0.2.0` tag, so it is on `main`
+and in no release yet. Measured on Zabbix 8 against six MikroTik devices
+(RouterOS 7.23.1 and 7.24.5 — the two versions this repository records).
 
 ---
 
@@ -42,13 +44,20 @@ there is no quoting to get wrong:
   :local ip ""; :do {:set ip [:tostr [:resolve $d]]} on-error={:set ip ""};
   :set r ($r . $d . "=" . $ip . ";")};
 :put ("EP=" . [/ip dns get use-doh-server]);
+:put ("MON=" . [:len [/system scheduler find name="Scheduler_DNS_Health_Check"]]);
 :put ("CAN=" . $r);
+:put ("CLK=" . [/system clock get date]);
 :local n 0; :local m 999999;
 :foreach p in=[/interface wireguard peers find] do={
   :set n ($n + 1); :local hs [/interface wireguard peers get $p last-handshake];
   :if (($hs != "") and ($hs > 0) and ($hs < $m)) do={:set m $hs}};
-:put ("PEERS=" . $n); :put ("HS=" . $m)
+:put ("PEERS=" . $n); :put ("HS=" . $m);
+:put ("GW=" . [:len [/ip route find where routing-table="gw535" and active=yes and dst-address="0.0.0.0/0"]])
 ```
+
+All six `:put` lines matter: the collector parses `EP`, `MON`, `CAN`, `CLK`,
+`PEERS`, `HS` and `GW`, and a line missing from the snippet leaves its item
+empty (`doh.monitor` never builds without `MON`, for example).
 
 ---
 
@@ -59,7 +68,7 @@ there is no quoting to get wrong:
 | `doh.state` | numeric | 0 healthy, 1 stub pair, 2 not answering, 3 no data |
 | `doh.endpoint` | text | current `/ip dns use-doh-server` |
 | `doh.canary` | text | answers for the three canaries |
-| `doh.monitor` | numeric | is the health-monitor script installed and scheduled |
+| `doh.monitor` | numeric | does the `Scheduler_DNS_Health_Check` entry exist on the device (1/0) |
 | `vpn.state` | numeric | 0 ok, 1 degraded, 2 down, 3 no data |
 | `vpn.peers` | numeric | number of WireGuard peers |
 | `vpn.handshake` | numeric (s) | age of the freshest handshake |
@@ -96,30 +105,36 @@ forever and would train everyone to ignore the board. The condition stays visibl
 ## Service tree
 
 ```
-DoH on MikroTiks
-  └── DoH on MikroTiks / mt-31-1     (problem tags: service=doh, device=mt-31-1)
+DoH на микротиках                 («DoH on the MikroTiks»)
+  └── DoH на микротиках / mt-31-1     (problem tags: service=doh, device=mt-31-1)
   └── … one per device
 
 VPN
-  ├── Transport, Tunnel, Routing, …
-  └── MikroTiks
-        └── MikroTiks / mt-31-1      (problem tags: service=vpn, device=mt-31-1)
+  ├── Transport, Tunnel, Routing, …   (pre-existing children of the VPN root)
+  └── Микротики                    («MikroTiks»)
+        └── Микротики / mt-31-1      (problem tags: service=vpn, device=mt-31-1)
         └── … one per device
 ```
 
+The service names are Cyrillic on purpose — they are the strings the script
+creates, and the Zabbix UI shows them exactly as written. Look for them by name,
+not by a translated label.
+
 Open it at `https://<zabbix>/zabbix.php?action=service.list`.
 
-Four Zabbix 8.0 behaviours worth knowing before building the same thing:
+Four Zabbix 8 behaviours worth knowing before building the same thing:
 
 - a service cannot have `problem_tags` **and** children at the same time — parents
   aggregate children, leaves take their status from tags;
-- parents aggregate only with `algorithm=2` ("problem if at least one child").
-  With `algorithm=1` a single failed device never reaches the root, and the tree
-  looks healthy while one site is offline;
+- the script creates every service with `algorithm=1`, which means "problem if
+  **at least one** child has a problem" — the behaviour you want, and the one
+  measured on 2026-10-26, where a single device's problem reached «Микротики»
+  and then «VPN». `algorithm=2` means "problem only if **all** children have
+  problems", i.e. one dead site would stay invisible;
 - `status = -1` in the API means **OK**, not "unknown". Test for `status >= 1`;
-- `parentid` and the `auth` parameter are gone: the token travels in
-  `Authorization: Bearer`, and hierarchy is an array `parents`. Value maps belong to
-  a host, not to the system.
+- `parentid` and the `auth` parameter are gone: the token travels in the
+  `Authorization` header, and hierarchy is an array `parents`. Value maps belong
+  to a host, not to the system.
 
 ---
 
@@ -127,6 +142,7 @@ Four Zabbix 8.0 behaviours worth knowing before building the same thing:
 
 ```bash
 # 1. objects in Zabbix (idempotent - safe to re-run after edits)
+export ZBX_USER=... ZBX_PASSWORD=...    # API login; it is not stored in the file
 python3 doh-zabbix-setup.py
 
 # 2. collector and timer on the management host

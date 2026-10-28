@@ -1,6 +1,6 @@
 # How it works — full flowchart
 
-Six diagrams, in the order that makes them easiest to read:
+Seven diagrams, in the order that makes them easiest to read:
 
 1. [Component map — what talks to what](#1-component-map)
 2. [Installation order](#2-installation-order)

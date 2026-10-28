@@ -88,16 +88,19 @@ Restore afterwards:
 
 ## Fleet check (2026-10-26)
 
-Six devices, RouterOS 7.23.1 / 7.24.5 / 7.25:
+Six devices, RouterOS 7.23.1 / 7.24.5:
 
 | Device | device-mode | Result |
 |---|---|---|
 | office gateway (Chateau PRO ax) | advanced | monitor installed, one `stub` warning, VPN untouched |
 | AP (cAP ax) | advanced | installed, one `stub` warning |
 | test box (hAP ax²) | advanced | installed, failover and rollback exercised |
-| branch A (hAP ax²) | advanced | installed, tunnel to the gateway 3 ms |
-| branch B (hAP ax²) | **home** | **not installed**: `fetch` and `scheduler` are blocked by device-mode |
-| branch C (hAP ax²) | advanced | installed |
+| branch A | advanced | installed, tunnel to the gateway 3 ms |
+| branch B | **home** | **not installed**: `fetch` and `scheduler` are blocked by device-mode |
+| branch C | advanced | installed |
+
+Per-model `device-mode` is recorded in the compatibility table of `README.md` —
+that table is the reference, and this one only records what the field run met.
 
 All monitored devices reported the stub pair for the canaries at the time of
 installation — the reason this release exists.

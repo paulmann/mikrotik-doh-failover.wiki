@@ -16,7 +16,7 @@
 ## Steps
 
 ```rsc
-# 1. Re-import the changed scripts
+# 1. Re-import the scripts whose behaviour changed
 /import file-name=01-configure-doh.rsc
 /import file-name=05-dns-health-monitor.rsc
 
@@ -32,6 +32,15 @@
 /log print where message~"DNS monitor"
 ```
 
+`02-security-policies.rsc` changed only in its comments (a documented scope
+limit), so re-importing it is optional. If you came from a 0.1.0 Family setup,
+the old `family.cloudflare-dns.com` static records stay behind: they are
+harmless, but they resolve to an endpoint you no longer use. Remove them, or
+follow “If you want to keep Family” below and keep them deliberately.
+
+The checklist to expect: four bootstrap records (two per host), `use-doh-server`
+pointing at `cloudflare-dns.com`, and `filtering` left at `false`.
+
 ## If you want to keep Family
 
 `01` defaults to the standard resolver. To stay on Family:
@@ -43,9 +52,11 @@
 /ip dns static add name=family.cloudflare-dns.com address=1.0.0.3 ttl=1d comment="DoH bootstrap"
 ```
 
-and set `filtering=true` in `05-dns-health-monitor.rsc` so the log wording
-matches the configuration (it changes wording only — the stub-pair detection is
-the same for both).
+and set `filtering=true` in `05-dns-health-monitor.rsc` for the reader's sake —
+be aware that this flag is **not read by the script**: it is a marker that records
+which kind of endpoint you chose, and nothing in the log depends on it
+(`05-dns-health-monitor.rsc` declares it once and never uses it). What the monitor
+does is decided by the URL, the probe URLs and the CA.
 
 `examples/cloudflare-family.rsc` does all of this in one file.
 

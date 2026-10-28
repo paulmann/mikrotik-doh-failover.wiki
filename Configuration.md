@@ -31,8 +31,15 @@ each script keeps its own block.
 Three canaries, deliberately different: a plain site, a CDN, and a JS CDN. A
 single name cannot distinguish "one domain broke" from "the resolver is off".
 The stub prefixes are the pair Cloudflare hands out in some networks — see
-[Troubleshooting](Troubleshooting). `filtering` only affects the wording of the
-log line, because the pair was observed from filtering *and* standard endpoints.
+[Troubleshooting](Troubleshooting).
+
+**`filtering` is a marker, not a switch.** It is declared in the CONFIG block of
+`05-dns-health-monitor.rsc` and is not read anywhere in the script body (measured
+2026-10-26: one occurrence in the file, the declaration). It records the intent
+"this endpoint filters" for a human reader; the log line and the stub-pair
+detection are the same either way, because the pair was observed from filtering
+*and* standard endpoints. If you change the endpoint, the behaviour follows the
+URL, the `servers` list and the CA — not this flag.
 
 ## Bootstrap records
 
@@ -42,8 +49,14 @@ when the resolver is dead:
 ```rsc
 /ip dns static add name=cloudflare-dns.com address=1.1.1.1 ttl=1d comment="DoH bootstrap"
 /ip dns static add name=cloudflare-dns.com address=1.0.0.1 ttl=1d comment="DoH bootstrap"
-/ip dns static add name=dns.google address=8.8.8.8      ttl=1d comment="DoH bootstrap (fallback)"
+/ip dns static add name=dns.google address=8.8.8.8 ttl=1d comment="DoH bootstrap (fallback)"
+/ip dns static add name=dns.google address=8.8.4.4 ttl=1d comment="DoH bootstrap (fallback)"
 ```
+
+Four records — **two per host**, primary and fallback: `01-configure-doh.rsc`
+pins both hosts, because the monitor probes both. `8.8.4.4` is the second Google
+address and is easy to leave out when copying by hand; the earlier version of
+this page did exactly that.
 
 If you change endpoints, change these too — otherwise the probe fails, the
 monitor reports "both endpoints unreachable" and (correctly) refuses to switch.

@@ -51,7 +51,7 @@ the script says so and stops, instead of reporting "DoH down" forever.
 /log print where message~"DNS monitor"
 
 # 2. restore
-/ip dns set use-doh-server="https://family.cloudflare-dns.com/dns-query" verify-doh-cert=yes
+/ip dns set use-doh-server="https://cloudflare-dns.com/dns-query" verify-doh-cert=yes
 /ip dns cache flush
 :global DNSMonitorState; :set DNSMonitorState ""
 /system script run DNS_HealthMonitor_Failover
