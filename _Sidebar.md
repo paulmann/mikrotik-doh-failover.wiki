@@ -1,4 +1,4 @@
-**[mikrotik-doh-failover](Home)** — wiki for version 0.4.0
+**[mikrotik-doh-failover](Home)** — wiki for version 0.4.1
 
 - [Getting started](Getting-Started)
 - [Configuration](Configuration)

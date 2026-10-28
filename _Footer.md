@@ -1,6 +1,6 @@
 ---
 
-Wiki for **mikrotik-doh-failover 0.4.0** (2026-10-28, RouterOS 7.23.1 / 7.24.5).
+Wiki for **mikrotik-doh-failover 0.4.1** (2026-10-28, RouterOS 7.23.1 / 7.24.5).
 The repository is the source of truth: when a page here disagrees with
 [`README.md`](https://github.com/paulmann/mikrotik-doh-failover#readme) or
 [`docs/`](https://github.com/paulmann/mikrotik-doh-failover/tree/main/docs), the

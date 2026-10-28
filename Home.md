@@ -3,7 +3,7 @@
 One **verified** DoH upstream for RouterOS, a second DoH endpoint as failover,
 and a health check that judges answers by content — not by "did an IP come back".
 
-Current: **v0.4.0** (2026-10-28); previous tag **v0.3.1**.
+Current: **v0.4.1** (2026-10-28); previous tag **v0.4.0**.
 Verified on RouterOS **7.23.1** and **7.24.5** — those are the only two versions
 recorded in the repository's verification notes. This wiki is a second copy of
 `README.md` and `docs/`: when they disagree, the repository wins.
@@ -76,6 +76,16 @@ Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.2.0>
    DEGRADED`).
 3. **New `plain` state** — on the plain-DNS last resort; recovers back to the
    primary once it answers.
+
+## What 0.4.1 changed
+
+1. **Hard timeout** — every probe fetch carries `duration=5s`, so a hung endpoint
+   cannot block the run past the scheduler interval.
+2. **Symmetric tertiary** — the tertiary switch now verifies after the switch and
+   rolls back (like the secondary), and every switch increments
+   `DNSFailoverAttempts`.
+3. **Plain→DoH climb** — recovery from plain now climbs back to any DoH endpoint
+   (not only the primary) when the secondary answers.
 
 ## The finding behind the release
 
