@@ -3,10 +3,10 @@
 One **verified** DoH upstream for RouterOS, a second DoH endpoint as failover,
 and a health check that judges answers by content — not by "did an IP come back".
 
-Current version: **0.2.0** (2026-10-26). Verified on RouterOS **7.23.1** and
-**7.24.5** — those are the only two versions recorded in the repository's
-verification notes. This wiki is a second copy of `README.md` and `docs/`: when
-they disagree, the repository wins.
+Current on `main`: **0.3.0** (unreleased); latest tag **v0.2.0** (2026-10-26).
+Verified on RouterOS **7.23.1** and **7.24.5** — those are the only two versions
+recorded in the repository's verification notes. This wiki is a second copy of
+`README.md` and `docs/`: when they disagree, the repository wins.
 
 ## Start here
 
@@ -39,6 +39,21 @@ Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.2.0>
 6. **Clock guard** — a wrong date makes `verify-doh-cert` impossible and is now
    reported as such.
 7. **Narrow scheduler policy** (`read,write,policy,test`).
+
+## What 0.3.0 changed
+
+1. **Explicit state machine** — `HEALTHY → SUSPECT → FALLBACK → RECOVERING →
+   HEALTHY`, plus `STUB`, `DEGRADED`, `CLOCK_INVALID` and `MANUAL-ONLY`, logged
+   with UPPERCASE tags for alerting.
+2. **Hysteresis instead of one-shot flapping** — `failureThreshold` (2) bad runs
+   to leave the primary, `recoveryThreshold` (2) good runs to come home.
+3. **Configurable interval** — 60 s default (was a hardcoded 3 m).
+4. **`enforcement=strict`** — blocks DoT (853) and known public DoH endpoints;
+   the residual risk of client DoH over 443 is documented.
+5. **`device-mode=home` is diagnosed** — `MONITOR_DISABLED_BY_DEVICE_MODE` +
+   `manual-only` instead of "both endpoints unreachable".
+6. **"Managed failover" wording** — the fallback is a different operator, so
+   answers, filtering and geo may change on a switch.
 
 ## The finding behind the release
 

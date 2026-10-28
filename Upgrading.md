@@ -1,6 +1,27 @@
-# Upgrading from 0.1.0
+# Upgrading
 
-## What changed
+## From 0.2.0 to 0.3.0
+
+| Area | 0.2.0 | 0.3.0 |
+|---|---|---|
+| State machine | healthy / stub / dead / failoverB | explicit: healthy → suspect → fallback → recovering → healthy (+ stub, degraded, clock-invalid, manual-only) |
+| Failover trigger | any bad run | `failureThreshold` (2) consecutive bad runs (anti-flap) |
+| Recovery | one good run | `recoveryThreshold` (2) consecutive good runs |
+| Interval | hardcoded 3 m | configurable `monitorInterval`, default 60 s |
+| Enforcement | 53 redirect only | `enforcement=strict` blocks DoT 853 + known public DoH endpoints |
+| device-mode=home | "both endpoints unreachable" | explicit `MONITOR_DISABLED_BY_DEVICE_MODE` + `manual-only` |
+| Wording | — | "managed failover" (not transparent): fallback is a different operator |
+
+```rsc
+/import file-name=02-security-policies.rsc
+/import file-name=05-dns-health-monitor.rsc
+:global DNSMonitorState; :set DNSMonitorState ""
+:global DNSFailCount; :set DNSFailCount 0
+:global DNSRecoverCount; :set DNSRecoverCount 0
+:global DNSFailoverAttempts; :set DNSFailoverAttempts 0
+```
+
+## From 0.1.0 to 0.2.0
 
 | Area | 0.1.0 | 0.2.0 |
 |---|---|---|

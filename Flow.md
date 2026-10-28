@@ -10,7 +10,7 @@ Seven diagrams, in the order that makes them easiest to read:
 6. [Failover in time — who does what](#6-failover-in-time)
 7. [Diagnosing "the site does not open"](#7-diagnosing-the-site-does-not-open)
 
-Everything below reflects `routeros/05-dns-health-monitor.rsc` in v0.2.0, verified
+Everything below reflects `routeros/05-dns-health-monitor.rsc` in v0.3.0, verified
 on RouterOS 7.23.1.
 
 ---
@@ -29,7 +29,7 @@ flowchart LR
         RES["router resolver<br/>/ip dns"]
         CACHE["DNS cache"]
         RULES{"use-doh-server<br/>set?"}
-        MON["health monitor<br/>script + 3m scheduler"]
+        MON["health monitor<br/>script + 60s scheduler"]
         ST["/ip dns static<br/>bootstrap A records"]
     end
 
@@ -74,7 +74,7 @@ flowchart TD
     S02 --> S05["05-dns-health-monitor.rsc<br/>script + scheduler"]
 
     S05 --> CHK{"/certificate print where trusted=yes<br/>:resolve example.com"}
-    CHK -->|"real address"| OK["done: monitor runs every 3 min"]:::good
+    CHK -->|"real address"| OK["done: monitor runs every interval (60s)"]:::good
     CHK -->|"8.6.112.x / 8.47.69.x"| STUB["stub pair — not a DoH failure<br/>see troubleshooting 6.10"]:::warn
     CHK -->|"empty / error"| FIX["check CA, clock, bootstrap records"]:::bad
 
@@ -120,14 +120,16 @@ Exactly the branches of `05-dns-health-monitor.rsc`.
 
 ```mermaid
 flowchart TD
-    RUN["scheduler fires every 3 min"] --> CLOCK{"year from /system clock is 2025 or later?"}
+    RUN["scheduler fires every interval (60s)"] --> DEVICE{"device-mode == advanced?"}
+    DEVICE -->|"no (home)"| MANUAL["state = manual-only<br/>log MONITOR_DISABLED_BY_DEVICE_MODE<br/>STOP"]:::warn
+    DEVICE -->|"yes"| CLOCK{"year from /system clock is 2025 or later?"}
     CLOCK -->|"no"| CLOCKBAD["log error: clock looks wrong<br/>cert validation impossible<br/>STOP"]:::bad
     CLOCK -->|"yes"| CANARY["resolve 3 canaries:<br/>example.com, cdnjs.cloudflare.com,<br/>cdn.tailwindcss.com"]
     CANARY --> JUDGE["judge CONTENT:<br/>empty / 0.0.0.0 / stub prefix = bad"]
     JUDGE --> GOOD{"any real address?"}
 
     GOOD -->|"yes"| RESET["DNSFailoverAttempts = 0"]
-    RESET --> WASB{"state == failoverB?"}
+    RESET --> WASB{"state == fallback or recovering?"}
     WASB -->|"yes"| BACK["set use-doh-server = A<br/>flush cache<br/>state = healthy<br/>log warning"]:::good
     WASB -->|"no"| HSTATE{"state != healthy?"}
     HSTATE -->|"yes"| HLOG["state = healthy<br/>log info once"]:::good
@@ -140,9 +142,9 @@ flowchart TD
 
     STUBSEEN -->|"no"| PROBEA["probe endpoint A<br/>/tool fetch + DNS-JSON"]
     PROBEA --> ALIVEA{"probeA == ok?"}
-    ALIVEA -->|"yes"| FLUSH["flush cache<br/>state = dead<br/>log warning once<br/>re-check in 3 min"]:::warn
+    ALIVEA -->|"yes"| FLUSH["flush cache<br/>state = suspect<br/>log SUSPECT once<br/>re-check next interval"]:::warn
 
-    ALIVEA -->|"no"| LOGDOWN{"state not dead/failoverB?"}
+    ALIVEA -->|"no"| LOGDOWN{"state not suspect/fallback?"}
     LOGDOWN -->|"yes"| ERR1["log error:<br/>primary DoH unreachable"]:::bad
     LOGDOWN -->|"no"| SKIPLOG["no repeat log"]
     ERR1 --> CANDO
@@ -152,12 +154,12 @@ flowchart TD
     CANDO -->|"no"| KEEP1["keep current configuration"]:::warn
     CANDO -->|"yes"| PROBEB["probe endpoint B<br/>/tool fetch + DNS-JSON"]
     PROBEB --> ALIVEB{"probeB == ok?"}
-    ALIVEB -->|"no"| KEEP2["state = dead<br/>log error once:<br/>both endpoints unreachable"]:::bad
+    ALIVEB -->|"no"| KEEP2["state = degraded<br/>log DEGRADED once:<br/>both endpoints unreachable"]:::bad
 
     ALIVEB -->|"yes"| SWITCH["attempts + 1<br/>set use-doh-server = B<br/>flush cache, wait 3 s"]
     SWITCH --> VERIFY{"resolve example.com<br/>returns anything?"}
-    VERIFY -->|"yes"| SWOK["state = failoverB<br/>log warning with the answer"]:::good
-    VERIFY -->|"no"| ROLL["set use-doh-server = A<br/>flush cache<br/>state = dead<br/>log error: check CA for B"]:::bad
+    VERIFY -->|"yes"| SWOK["state = fallback<br/>log warning with the answer"]:::good
+    VERIFY -->|"no"| ROLL["set use-doh-server = A<br/>flush cache<br/>state = degraded<br/>log DEGRADED: check CA for B"]:::bad
 
     classDef good fill:#d7f5dd,stroke:#2f7d4f,color:#000
     classDef warn fill:#fff4cc,stroke:#a67c00,color:#000
@@ -170,24 +172,25 @@ flowchart TD
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Unknown
-    Unknown --> healthy: real answers
-    Unknown --> stub: stub pair only
-    Unknown --> dead: no usable answers
+    [*] --> healthy: first clean run
+    [*] --> clock_invalid: wrong date
+    [*] --> manual_only: device-mode=home
 
-    healthy --> failoverB: primary unreachable, fallback probed, switch verified
+    healthy --> suspect: canary fails once
+    suspect --> healthy: canary passes
+    suspect --> fallback: failureThreshold bad runs, fallback verified
+
+    fallback --> recovering: primary passes once
+    recovering --> healthy: recoveryThreshold good runs
+    recovering --> fallback: primary fails again
+
+    suspect --> degraded: both endpoints unreachable
+    fallback --> degraded: fallback stopped resolving
+
     healthy --> stub: answers became the pair
-    healthy --> dead: answers empty, endpoint alive
-
+    suspect --> stub: answers became the pair
     stub --> healthy: real answers again
-    stub --> dead: answers empty too
-
-    failoverB --> healthy: primary answers again, switch back to A
-    failoverB --> dead: fallback stopped resolving
-
-    dead --> healthy: answers usable again
-    dead --> failoverB: retry under maxAttempts
-    dead --> dead: both unreachable, keep configuration
+    stub --> degraded: answers empty too
 
     note right of stub
         No failover here on purpose:
@@ -195,9 +198,9 @@ stateDiagram-v2
         the same stub pair
     end note
 
-    note right of failoverB
-        Attempts counter resets
-        as soon as answers are real
+    note right of fallback
+        failureThreshold / recoveryThreshold
+        are the anti-flap hysteresis
     end note
 ```
 
@@ -219,7 +222,7 @@ sequenceDiagram
     A-->>R: 8.47.69.0 / 8.6.112.0
     R-->>LAN: answer (the stub pair)
 
-    Note over M: 3 minutes later
+    Note over M: one interval later
     M->>R: :resolve 3 canaries
     R-->>M: stub pair only
     M->>M: content check fails, stubSeen = 1
@@ -238,13 +241,13 @@ sequenceDiagram
     R->>B: HTTPS query
     B-->>R: 104.20.23.154
     R-->>M: address
-    M->>M: state = failoverB, log warning
+    M->>M: state = fallback, log warning
 
     Note over A: primary recovers
     M->>R: :resolve canaries
     R->>B: HTTPS query
     B-->>R: real addresses
-    R-->>M: real answers and state = failoverB
+    R-->>M: real answers and state = fallback
     M->>R: set use-doh-server = A, flush cache
     M->>M: state = healthy, attempts = 0, log warning
 ```
@@ -268,7 +271,7 @@ flowchart TD
     D7 -->|"yes"| F1["route the pair through the tunnel<br/>address-list + routing mark"]:::good
     D7 -->|"no"| F2["pin reachable addresses<br/>/ip dns static for the names you need"]:::good
 
-    D1 -->|"dead"| D8{"log says both endpoints<br/>unreachable?"}
+    D1 -->|"degraded"| D8{"log says both endpoints<br/>unreachable?"}
     D8 -->|"yes"| D9{"bootstrap records<br/>for both hosts present?"}
     D9 -->|"no"| F3["add bootstrap A records,<br/>re-run the monitor"]:::good
     D9 -->|"yes"| F4["no DNS path at all:<br/>check WAN, device-mode fetch"]:::bad

@@ -61,26 +61,32 @@ this page did exactly that.
 If you change endpoints, change these too — otherwise the probe fails, the
 monitor reports "both endpoints unreachable" and (correctly) refuses to switch.
 
-## Behaviour switches
+## Monitor tuning
 
 ```rsc
-:local applyChanges true    # false = report only, never touch /ip dns
-:local maxAttempts  3       # failover attempts per outage
+:local monitorInterval   "60s"   # scheduler interval; 45-60s office, 3m home
+:local failureThreshold  2       # consecutive bad runs before a failover (anti-flap)
+:local recoveryThreshold 2       # consecutive good runs before coming home (anti-flap)
+:local applyChanges true         # false = report only, never touch /ip dns
+:local maxAttempts  3            # failover attempts per outage
 ```
 
+`failureThreshold` and `recoveryThreshold` are the anti-flap hysteresis: with a
+60 s interval and a threshold of 2, a switch needs ~2 minutes in either direction.
 `applyChanges=false` is the way to run the monitor on a device where you only
 want telemetry.
 
 ## Scheduler
 
 ```rsc
-/system scheduler add name="Scheduler_DNS_Health_Check" interval=3m ...
+/system scheduler add name="Scheduler_DNS_Health_Check" interval=$monitorInterval ...
     policy=read,write,policy,test ...
 ```
 
 The script itself runs with `read,write,policy,test`; the scheduler is created
 with the same narrow set (v1 left it at the default full set, including
-`ftp,reboot,password,sniff,sensitive,romon`).
+`ftp,reboot,password,sniff,sensitive,romon`). `monitorInterval` defaults to
+`60s` for an office; set `3m` on a home device.
 
 ## Security policies
 
@@ -88,11 +94,17 @@ with the same narrow set (v1 left it at the default full set, including
 :local bridge  "bridge"
 :local lanList "LAN"
 :local wanList "WAN"
+:local enforcement "standard"    # "standard" | "strict"
 ```
 
 Two NAT rules (`action=redirect`, UDP and TCP 53) pull classic DNS to the router;
 four filter rules accept DNS from the LAN and drop it from the WAN so the router
 is not an open resolver.
+
+`enforcement=strict` adds: block DoT (TCP 853) and the well-known public DoH
+endpoints (address-list `public-doh`). Even strict does not close arbitrary
+client DoH over HTTPS/443 — that needs a proxy/DPI; the residual risk is
+documented, not hidden.
 
 **Known limit:** `redirect` does not touch a client that already uses the router
 as its resolver — that query is answered locally and never enters `dstnat`. So a

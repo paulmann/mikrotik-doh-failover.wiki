@@ -39,19 +39,24 @@ Reset the state globals before a test so the transition is logged again:
 
 ```rsc
 :global DNSMonitorState; :set DNSMonitorState ""
+:global DNSFailCount; :set DNSFailCount 0
+:global DNSRecoverCount; :set DNSRecoverCount 0
 :global DNSFailoverAttempts; :set DNSFailoverAttempts 0
 ```
 
 | # | Scenario | Setup | Expected |
 |---|---|---|---|
-| 1 | normal | DoH configured, real answers | `answers look sane` once |
-| 2 | stub pair | resolver returns `8.6.112.0`/`8.47.69.0` | state `stub`, one warning, **no** failover |
-| 3 | primary down | `use-doh-server="https://192.0.2.1/dns-query"`, flush, run | `primary DoH unreachable`, then `switched to fallback DoH …`, endpoint = fallback |
-| 4 | both down | also set the fallback to `https://192.0.2.2/dns-query` | `both endpoints unreachable — keeping the current configuration` |
-| 5 | fallback broken CA | fallback host without a trusted CA | `fallback DoH did not resolve either — rolled back` |
-| 6 | recovery | restore the real primary, run | `primary DoH answers again — switched back` |
-| 7 | wrong clock | set the year back, run | `clock looks wrong …`, nothing else |
-| 8 | CAPsMAN clients | rejoin a client | client uses the router and resolves |
+| 1 | normal | DoH configured, real answers | state `healthy`, log `HEALTHY: answers look sane …` (once) |
+| 2 | single blip | break primary, run the monitor **once** | state `suspect`, log `SUSPECT: primary unreachable (1/2)` — **no** failover (anti-flap) |
+| 3 | two bad runs | run the monitor a second time | state `fallback`, log `FALLBACK: switched to fallback DoH …`, endpoint = fallback |
+| 4 | stub pair | resolver returns `8.6.112.0`/`8.47.69.0` | state `stub`, log `STUB …`, **no** failover |
+| 5 | both down | primary + fallback both unreachable | state `degraded`, log `DEGRADED: both endpoints unreachable …` |
+| 6 | fallback broken CA | fallback host without a trusted CA | log `DEGRADED: fallback DoH did not resolve either — rolled back` |
+| 7 | recovery, first run | restore primary, run once | state `recovering`, log `RECOVERING: primary answers again (1/2)` |
+| 8 | recovery, second run | run again | state `healthy`, log `HEALTHY: primary DoH answers again …` |
+| 9 | wrong clock | set the year back, run | log `CLOCK_INVALID …`, nothing else |
+| 10 | device-mode home | run on a `home` device | log `MONITOR_DISABLED_BY_DEVICE_MODE …`, state `manual-only` |
+| 11 | CAPsMAN clients | rejoin a client | client uses the router and resolves |
 
 Restore afterwards:
 

@@ -1,31 +1,58 @@
 # Health monitor
 
 `05-dns-health-monitor.rsc` creates one script and one scheduler entry. It runs
-every 3 minutes, keeps its state in two globals and logs **only on transitions**,
-so a broken resolver does not flood the log.
+every `interval` (**60 s** default; 3 m is fine for a home device), keeps its
+state in globals and logs **only on transitions**, with an UPPERCASE tag
+(`HEALTHY`, `SUSPECT`, `FALLBACK`, …) so a log monitor can match them.
 
 ## What it measures (two independent things)
 
 1. **Are the answers usable?** Three canaries are resolved through the live
    resolver and judged by content: empty, `0.0.0.0` and the stub pair
    `8.6.112.0`/`8.47.69.0` count as unusable.
-2. **Does each endpoint answer?** Both endpoints are probed with `/tool fetch`
-   against their DNS-JSON API (`"Status":0` in the body). This does not touch
-   `/ip dns` — v1 flipped `use-doh-server` to test it, which took the LAN off DoH
-   on every check.
+2. **Does each endpoint answer?** The primary (and, before a switch, the
+   fallback) is probed with `/tool fetch` against its DNS-JSON API
+   (`"Status":0` in the body). This does not touch `/ip dns`.
 
-Before either: the **clock**. A wrong date makes `verify-doh-cert` impossible;
-the script says so and stops, instead of reporting "DoH down" forever.
+Before either: **device-mode** and the **clock**. On a `home` device `fetch` and
+the scheduler are rejected, so the monitor logs
+`MONITOR_DISABLED_BY_DEVICE_MODE` and enters `manual-only`. A wrong date makes
+`verify-doh-cert` impossible; the script logs `CLOCK_INVALID` and stops, instead
+of reporting "DoH down" forever.
 
-## States
+## State machine
 
-| State | Condition | Action | Log |
-|---|---|---|---|
-| `healthy` | at least one canary returns a real address | if on the fallback — switch back to primary, reset attempts | `info` / `warning` |
-| `stub` | answers are the stub pair | nothing: a second endpoint returns the same pair | `warning` once |
-| `dead` | no usable answers, but the endpoint answers | flush cache, re-check next run | `warning` once |
-| `failoverB` | primary unreachable, fallback probed OK, switch verified | stay; try to come home each run | `warning` once |
-| `dead` (both) | neither endpoint reachable | keep the current configuration | `error` once |
+```text
+HEALTHY --canary fails--> SUSPECT
+SUSPECT --canary passes--> HEALTHY
+SUSPECT --failureThreshold bad runs--> FALLBACK   (fallback probed before, verified after)
+FALLBACK --primary passes--> RECOVERING
+RECOVERING --recoveryThreshold good runs--> HEALTHY
+RECOVERING --primary fails again--> FALLBACK
+SUSPECT / FALLBACK --both endpoints unreachable--> DEGRADED
+any --answers are the stub pair--> STUB          (not a failover-able fault)
+any --device-mode=home--> MANUAL-ONLY
+```
+
+| State | Condition | Action |
+|---|---|---|
+| `healthy` | at least one canary returns a real address | primary active; reset counters |
+| `suspect` | a bad run seen, below `failureThreshold` | keep the primary, keep counting |
+| `stub` | answers are the stub pair | nothing — a second endpoint returns the same pair |
+| `fallback` | primary failed `failureThreshold` runs, fallback verified | on the fallback endpoint |
+| `recovering` | primary answers again, below `recoveryThreshold` | still on the fallback, counting up |
+| `degraded` | both endpoints unreachable | keep the current configuration |
+| `clock-invalid` | clock date wrong | stop — `verify-doh-cert` cannot succeed |
+| `manual-only` | `device-mode=home` | no `fetch`/scheduler — run by hand, no failover |
+
+**Anti-flap.** `failureThreshold` (2) consecutive bad runs to leave the primary,
+`recoveryThreshold` (2) consecutive good runs to come home. With `interval=60s`
+a switch needs ~2 minutes in either direction, so a single blip does not move the
+router.
+
+**Vendor coupling.** The fallback is a *different operator* (Google by default),
+so a failover changes the upstream and therefore its answers, filtering and geo
+behaviour. This is **managed failover**, not transparent failover.
 
 ## Failover is verified and reversible
 
@@ -44,34 +71,40 @@ the script says so and stops, instead of reporting "DoH down" forever.
 /ip dns set use-doh-server="https://192.0.2.1/dns-query"
 /ip dns cache flush
 :global DNSMonitorState; :set DNSMonitorState ""
+:global DNSFailCount; :set DNSFailCount 0
+:global DNSRecoverCount; :set DNSRecoverCount 0
 :global DNSFailoverAttempts; :set DNSFailoverAttempts 0
-/system script run DNS_HealthMonitor_Failover
-:delay 6s
-/ip dns print                     # expect: use-doh-server = your fallback
-/log print where message~"DNS monitor"
+/system script run DNS_HealthMonitor_Failover    # run once -> SUSPECT (1/2)
+/system script run DNS_HealthMonitor_Failover    # run again -> FALLBACK
+/ip dns print                      # expect: use-doh-server = your fallback
+/log print where message~"SUSPECT" or message~"FALLBACK"
 
-# 2. restore
+# 2. restore (run twice to pass recoveryThreshold)
 /ip dns set use-doh-server="https://cloudflare-dns.com/dns-query" verify-doh-cert=yes
 /ip dns cache flush
 :global DNSMonitorState; :set DNSMonitorState ""
-/system script run DNS_HealthMonitor_Failover
+/system script run DNS_HealthMonitor_Failover    # -> RECOVERING (1/2)
+/system script run DNS_HealthMonitor_Failover    # -> HEALTHY
 ```
 
-Other cases: both endpoints dead (`https://192.0.2.1` and `https://192.0.2.2`) →
-"both endpoints unreachable — keeping the current configuration"; wrong year in
-`/system clock` → clock message and nothing else.
+Other cases: both endpoints dead → `DEGRADED: both endpoints unreachable`;
+wrong year in `/system clock` → `CLOCK_INVALID`; `device-mode=home` →
+`MONITOR_DISABLED_BY_DEVICE_MODE`.
 
 ## Log lines you will actually see
 
 ```
-DNS monitor: answers look sane (3 of 3)
-DNS monitor: answers are the stub pair — example.com=8.47.69.0 (stub pair); …
-DNS monitor: primary DoH unreachable (unreachable) — …
-DNS monitor: switched to fallback DoH (https://dns.google/dns-query), example.com -> 104.20.23.154
-DNS monitor: fallback DoH did not resolve either — rolled back to the primary endpoint; check the CA for the fallback host
-DNS monitor: both endpoints unreachable (primary unreachable, fallback unreachable) — keeping the current configuration
-DNS monitor: clock looks wrong (2026-10-26) — certificate validation cannot succeed; enable NTP
-DNS monitor: primary DoH answers again — switched back from the fallback
+HEALTHY: answers look sane (3 of 3)
+SUSPECT: primary unreachable (1/2)
+SUSPECT: primary unreachable (2/2, attempts 0/3)
+FALLBACK: switched to fallback DoH (https://dns.google/dns-query), example.com -> 104.20.23.154
+RECOVERING: primary answers again (1/2)
+HEALTHY: primary DoH answers again — switched back from the fallback
+STUB: answers are the stub pair — example.com=8.47.69.0 (stub pair); …
+DEGRADED: both endpoints unreachable (primary unreachable, fallback unreachable) — keeping the current configuration
+DEGRADED: fallback DoH did not resolve either — rolled back to the primary; check the CA for the fallback host
+CLOCK_INVALID: clock looks wrong (2026-10-26) — certificate validation cannot succeed; enable NTP
+MONITOR_DISABLED_BY_DEVICE_MODE: device-mode=home — /tool fetch and the scheduler are unavailable; run the monitor by hand and expect no failover
 ```
 
 ## Manual run and state reset
@@ -79,6 +112,8 @@ DNS monitor: primary DoH answers again — switched back from the fallback
 ```rsc
 /system script run DNS_HealthMonitor_Failover
 :global DNSMonitorState; :set DNSMonitorState ""
+:global DNSFailCount; :set DNSFailCount 0
+:global DNSRecoverCount; :set DNSRecoverCount 0
 :global DNSFailoverAttempts; :set DNSFailoverAttempts 0
 ```
 
