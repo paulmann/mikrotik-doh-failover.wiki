@@ -5,6 +5,23 @@ History of the scheme and the scripts. The repository
 is the source of truth and follows Keep a Changelog 2.0.0; this page is the working
 summary — what changed for someone running the scheme, and why it mattered.
 
+## 0.4.3 — 2026-11-02
+
+### Fixed
+
+- **Failover was blocked in `probeMode "resolve"`.** Before switching, the monitor still
+  probed the fallback over DNS-JSON. A self-hosted endpoint answers `400` to that request,
+  so `probeB` never became `ok` and a dead primary stayed in place while a working reserve
+  sat idle. In resolve mode the switch now happens directly and is verified by `:resolve`
+  after it, with rollback if the new endpoint answers badly.
+- The fallback probe in JSON mode now reports `substituted` too, like the primary probe.
+
+### Changed
+
+- New troubleshooting section: running a reserve endpoint on a separate host, including the
+  `dnsdist 2.x` pitfall — its plain-HTTP DoH listener is HTTP/2-only, so nginx cannot proxy
+  to it and `h2=false` is not a valid option.
+
 ## 0.4.2 — 2026-11-02
 
 Release: [v0.4.2](https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.4.2) ·

@@ -10,6 +10,40 @@
 | **Sites do not open, DNS "fine"** | CDNs time out, resolver healthy | stub pair — see below |
 | Failover never triggers | log `both endpoints unreachable` | probe needs DNS: add bootstrap records |
 
+## Fixed in 0.4.3 — the switch that never happened
+
+| Symptom | Cause | What changed |
+|---|---|---|
+| Primary endpoint is down, `/ip dns` still points at it, clients get nothing | In `probeMode "resolve"` the fallback was still probed over DNS-JSON; a self-hosted endpoint answers `400`, so `probeB` never turned `ok` and the switch was skipped | In resolve mode the fallback is not probed — the monitor switches and verifies by `:resolve` afterwards, rolling back if the new endpoint answers badly |
+| Substituted answers accepted on the fallback path | Only the primary probe looked at the payload | The fallback probe reports `substituted` as well |
+
+Reserve endpoint on a separate host — see "A reserve endpoint on a separate host" below.
+
+## A reserve endpoint on a separate host
+
+A failover between two public resolvers is weak: both sit behind the same path and get
+substituted together. A reserve that helps is your own resolver on a host that is not on the
+broken path.
+
+Shape: your existing web server (443) → `location = /dns-query` with `allow`/`deny` → an
+HTTP/1.1 DoH front end on loopback → `unbound` with `forward-tls-upstream`.
+
+**The pitfall.** On Ubuntu 26.04 the packaged `dnsdist` is 2.x and its plain-HTTP DoH
+listener is HTTP/2-only: an HTTP/1.1 request gets an HTTP/2 frame back (`BadStatusLine`,
+`000`), and nginx cannot proxy to it at all — nginx has no HTTP/2 upstream for
+`proxy_pass`. `h2=false` is rejected (`Unknown key 'h2' given - ignored`).
+
+Options that work: `dnsdist` 1.7 (as on Debian 12), or a small gateway — `http.server` on
+loopback that turns a POST body into a UDP query and returns the answer. No dependencies,
+plain HTTP/1.1, easy to audit.
+
+`unbound` cannot sit behind a plaintext proxy: `http-endpoint` needs TLS keys, and the
+packaged service usually cannot read a Let's Encrypt key without a copy and a deploy hook.
+
+Checks, in order: gateway alone (`200`), through nginx from the host (`400` on GET is
+correct — that is not a DoH request), from a client with the wire format (`200` with honest
+addresses; `403` means the address is missing from the allow list).
+
 ## Fixed in 0.4.2 — symptom, cause, what changed
 
 Three field problems turned into code and documentation in this release. Each row names
