@@ -87,6 +87,50 @@ pinning a reachable address; dangerous when a leftover entry keeps a dead addres
 /ip dns cache print where name~"tailwindcss"
 ```
 
+## The network substitutes DoH answers as well (0.4.2)
+
+A resolver can look healthy, answer `Status: 0`, and still hand out addresses that open
+nothing. The substitution is not always on plain DNS: measured on one network, the same
+DoH URL answered honestly when reached through an encrypted tunnel and returned the stub
+pair when reached from the router's own uplink. Same URL, same certificate, different
+answers.
+
+It is also unstable: repeated queries alternate between honest and stubbed answers, so a
+single successful probe proves nothing.
+
+| Symptom | What it means |
+|---|---|
+| `Status: 0` but the address is the stub pair | the path is intercepted; the answer is syntactically perfect |
+| Alternating honest/stub answers for the same name | active substitution, not a cache problem |
+| Public DoH fallback behaves exactly like the primary | both paths are intercepted; failover between operators cannot help |
+| Filtering resolver ("family", `1.1.1.3`) always returns the pair | it filters by design — never use it as a baseline |
+
+Since 0.4.2 the probe checks the payload against `stubPrefixes` and reports `substituted`
+instead of `ok`. `STUB` is declared only after a cache flush and a re-check
+(`STUB_CLEARED` when the stub came from the cache).
+
+The reliable remedy is a path the network does not intercept: your own resolver on a host
+whose traffic is already inside a tunnel, published over DoH, used as `dohUrlA` with
+`probeMode "resolve"` (below). Read the stub prefixes from your own network — the default
+pair is one operator's example, not a universal value.
+
+## `probeMode`: own endpoint without a JSON API (0.4.2)
+
+The probe speaks DNS-JSON (`?name=…&type=A`). A self-hosted endpoint serves wire format
+and answers that request with an error, so the monitor would call a healthy primary
+`bad-status` and move the router to a public fallback — the very path that gets
+substituted.
+
+```
+:local probeMode    "resolve"                        # judge by answer quality only
+:local dohUrlA      "https://doh.example.net/dns-query"
+:local probeUrlA    ""                               # unused in resolve mode
+```
+
+In `resolve` mode liveness is derived from the live answers: at least one sane answer and
+no stub prefixes means `ok`. Nothing external is fetched, so the probe also works when
+`/tool fetch` is restricted.
+
 ## A 400/405 from the probe is not "DoH down"
 
 POSTing to `/dns-query` without a valid body returns `400`, GET returns `405`.

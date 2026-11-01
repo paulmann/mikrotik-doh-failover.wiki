@@ -112,3 +112,14 @@ that table is the reference, and this one only records what the field run met.
 
 All monitored devices reported the stub pair for the canaries at the time of
 installation — the reason this release exists.
+
+## 0.4.2 checks (2026-11-02, RouterOS 7.24.5)
+
+| Check | How | Expected |
+|---|---|---|
+| payload check | probe URL whose body contains a stub address | `substituted`, not `ok` |
+| `STUB_CLEARED` | stub prefixes forced to match a live answer | flush, re-check, state `healthy` |
+| `STUB` | stub prefixes forced, answers unchanged after flush | `STUB:` logged with per-name detail |
+| `probeMode "resolve"` | own endpoint as primary, `probeUrlA` empty | `healthy`, no switching, honest answers |
+| no side effects | three runs with `applyChanges=false` | `/ip dns` unchanged |
+

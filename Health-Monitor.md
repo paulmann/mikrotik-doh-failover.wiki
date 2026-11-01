@@ -81,6 +81,25 @@ behaviour. This is **managed failover**, not transparent failover.
 - **Clock range.** The monitor refuses to act on a date outside `2025..2035`
   (past **and** future break `verify-doh-cert`).
 
+## Hardening in 0.4.2
+
+Two field findings changed how a verdict is reached.
+
+**1. A perfect-looking answer can be a substitution.** A network that intercepts DNS
+returns `Status: 0` with the stub address, so the JSON status proves nothing. The probe now
+looks for the configured stub prefixes inside the payload and reports `substituted`.
+
+**2. A stub can be a cache leftover.** An answer cached while the path was intercepted
+stays until TTL expires, however good the resolver is now — measured: after pointing the
+router at an honest resolver, clients still received stubs until the cache was flushed.
+`STUB` is therefore declared only after one flush and a re-check; if the answers turn sane,
+the state goes to `healthy` with `STUB_CLEARED` in the log.
+
+**3. Own endpoints are probed differently.** `probeMode "resolve"` judges the primary by
+answer quality instead of a DNS-JSON request. Use it whenever `dohUrlA` is your own
+resolver: otherwise a healthy primary is reported `bad-status` and the router is moved onto
+a public fallback, where answers are substituted.
+
 ## Hardening in 0.4.0
 
 - **In-memory probe.** `/tool fetch ... as-value output=user` returns the JSON body

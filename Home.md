@@ -3,7 +3,7 @@
 One **verified** DoH upstream for RouterOS, a second DoH endpoint as failover,
 and a health check that judges answers by content — not by "did an IP come back".
 
-Current: **v0.4.1** (2026-10-28); previous tag **v0.4.0**.
+Current: **v0.4.2** (2026-11-02); previous tag **v0.4.1**.
 Verified on RouterOS **7.23.1** and **7.24.5** — those are the only two versions
 recorded in the repository's verification notes. This wiki is a second copy of
 `README.md` and `docs/`: when they disagree, the repository wins.
