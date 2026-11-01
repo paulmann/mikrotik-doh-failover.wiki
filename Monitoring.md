@@ -202,3 +202,20 @@ aggregation child → `MikroTiks` → `VPN` confirmed with the timer stopped.
   the collector parses `w/d/h:m:s` and plain seconds. Sending the raw string leaves
   the item at zero.
 - **The collector never changes anything on a router.** It only reads and resolves.
+
+## Install the tools as a package
+
+The RouterOS side stays copy-by-hand: a router configuration is reviewed, not installed.
+The Zabbix side is ordinary Python, so it ships as a package:
+
+```bash
+pip install mikrotik-doh-failover
+doh-zabbix-setup       # create host, items and triggers
+doh-zabbix-collector   # send one round of values
+```
+
+Credentials are read at run time from `ZBX_USER` / `ZBX_PASSWORD`; the sender path from
+`ZBX_SENDER`. A missing sender now says what to install instead of raising a traceback.
+Installing is optional — the same files run from a checkout.
+
+
