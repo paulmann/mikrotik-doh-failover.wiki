@@ -20,9 +20,10 @@ recorded in the repository's verification notes. This wiki is a second copy of
 | [Verification](Verification) | commands with expected output, and the measured results |
 | [Upgrading from 0.1.0](Upgrading) | what changed and what to re-import |
 | [Monitoring the fleet in Zabbix](Monitoring) | DoH and VPN state from every router, triggers, service tree |
+| [Changelog](Changelog) | what changed in each release and why it mattered |
 
 Repository: <https://github.com/paulmann/mikrotik-doh-failover> ·
-Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.2.0>
+Release: <https://github.com/paulmann/mikrotik-doh-failover/releases/tag/v0.4.2>
 
 ## What 0.2.0 changed, in one screen
 

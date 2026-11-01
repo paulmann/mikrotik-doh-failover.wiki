@@ -10,6 +10,21 @@
 | **Sites do not open, DNS "fine"** | CDNs time out, resolver healthy | stub pair — see below |
 | Failover never triggers | log `both endpoints unreachable` | probe needs DNS: add bootstrap records |
 
+## Fixed in 0.4.2 — symptom, cause, what changed
+
+Three field problems turned into code and documentation in this release. Each row names
+the symptom you would have seen, the cause, and where the fix lives.
+
+| Symptom | Cause | What changed |
+|---|---|---|
+| Clients open nothing for some names while the resolver reports healthy, `Status: 0` | The network substitutes the DoH answer itself: same URL, same certificate, stub address. The probe only looked at the status field | Probe checks the payload for `stubPrefixes` and reports `substituted` (see "The network substitutes DoH answers as well") |
+| Own DoH endpoint shows as `bad-status` and the router jumps to a public fallback | The probe speaks DNS-JSON; a self-hosted resolver serves wire format and rejects that request | `probeMode "resolve"`: liveness from live-answer quality, no external request |
+| After pointing at an honest resolver, clients still get stubs for a while | The stubbed answer was already cached; it lives until TTL, so the monitor declared `STUB` on stale data | One `cache flush` and a re-check before declaring; `STUB_CLEARED` when the cache was the culprit |
+| Importing the Zabbix modules fails with `ZBX_USER is not set` | The credential check ran at module level, so even `import` needed the environment | Check moved into `main()`; the console scripts read `ZBX_USER`/`ZBX_PASSWORD` when they run |
+| Collector exits with a Python traceback | `zabbix_sender` was missing; `subprocess` raised `FileNotFoundError` | Clear message naming the binary and the package to install; path from `ZBX_SENDER` |
+
+How to verify each one on a live router: [Verification](Verification) → "0.4.2 checks".
+
 ## Sites do not open while the resolver looks healthy
 
 **Symptom.** `cdn.tailwindcss.com`, `cdnjs.cloudflare.com`, `unpkg.com` time out.

@@ -6,6 +6,7 @@
 - [Health monitor](Health-Monitor)
 - [Verification](Verification)
 - [Troubleshooting](Troubleshooting)
+- [Changelog](Changelog)
 - [Upgrading from 0.1.0](Upgrading)
 - [Zabbix monitoring](Monitoring)
 
